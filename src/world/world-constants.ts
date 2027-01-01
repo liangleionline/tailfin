@@ -1,5 +1,6 @@
 import { WORLD_ATLAS_BOUNDS } from '@/config/regions.catalog';
 import type { RealEarthLandRegionId } from '@/contracts';
+import { tileUrl } from './tiles/tile-endpoint';
 
 export const EARTH_CIRCUMFERENCE_M = 40_075_016.685_578_49;
 export const METERS_PER_LAT_DEG = EARTH_CIRCUMFERENCE_M / 360.0;
@@ -13,22 +14,22 @@ export const POLAR_FALLBACK_LAT = 85.05;
 export const ORIGIN_REBASE_THRESHOLD_M = 30_000;
 
 export const TERRARIUM_DEM_URL = (z: number, x: number, y: number): string =>
-  `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+  tileUrl('dem', `terrarium/${z}/${x}/${y}.png`);
 
 export const TERRARIUM_ALT_URL = (z: number, x: number, y: number): string =>
-  `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${x}/${y}.png`;
+  tileUrl('dem-alt', `terrarium/${z}/${x}/${y}.png`);
 
 export const imageryZoom = (latitude: number, zoom: number) =>
   latitude < -60 ? Math.min(13, zoom) : zoom;
 
 export const ESRI_IMAGERY_URL = (z: number, x: number, y: number): string =>
-  `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}?blankTile=false`;
+  tileUrl('imagery', `tile/${z}/${y}/${x}?blankTile=false`);
 
 export const EOX_FALLBACK_IMAGERY_URL = (z: number, x: number, y: number): string =>
-  `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/GoogleMapsCompatible/${z}/${y}/${x}.jpg`;
+  tileUrl('imagery-alt', `${z}/${y}/${x}.jpg`);
 
 export const VIIRS_NIGHT_LIGHTS_URL = (z: number, x: number, y: number): string =>
-  `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Night_Lights/default/2016-01-01/GoogleMapsCompatible_Level8/${z}/${y}/${x}.png`;
+  tileUrl('night', `${z}/${y}/${x}.png`);
 
 export const BASE_DEM_SIZE = 1024;
 export const BASE_COLOR_SIZE = 2048;

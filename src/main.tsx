@@ -5,11 +5,13 @@ import { LoadingFlight } from '@/ui/FlightHub';
 import { createLanguageSession } from '@/i18n/session';
 import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { preferences } from '@/platform/storage/preferences';
+import { bootstrapTileSource } from '@/platform/tiles/tile-source';
 import '@/app/base.css';
 
 const FlightDeck = lazy(() => import('@/app/FlightDeck'));
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing Tailfin mount point');
+await bootstrapTileSource();
 const session = await createLanguageSession({
   saved: preferences.language.read(),
   languages: navigator.languages,

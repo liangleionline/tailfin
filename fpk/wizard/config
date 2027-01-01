@@ -1,0 +1,43 @@
+[
+  {
+    "stepTitle": "地图资源",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "客户端能直连境外地图服务时选「直连」最快；客户端访问不了这些服务时选「走 NAS 转发」，由 NAS 代取瓦片并缓存到本地磁盘。「自动」会在启动时探测一次直连是否可用，失败才走 NAS，并把结果记一天。"
+      },
+      {
+        "type": "select",
+        "field": "wizard_tile_source",
+        "label": "地图瓦片来源",
+        "initValue": "auto",
+        "options": [
+          {
+            "label": "自动（先试直连，失败走 NAS）",
+            "value": "auto"
+          },
+          {
+            "label": "始终直连",
+            "value": "direct"
+          },
+          {
+            "label": "始终走 NAS 转发",
+            "value": "proxy"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "field": "wizard_tile_cache_mb",
+        "label": "瓦片缓存上限（MB）",
+        "initValue": "2048",
+        "rules": [
+          {
+            "pattern": "^[0-9]+$",
+            "message": "请填写数字"
+          }
+        ]
+      }
+    ]
+  }
+]
