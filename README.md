@@ -65,6 +65,17 @@ Leave the terminal running. Open the address it prints (usually [localhost:5173]
 
 > **Please don’t host Tailfin publicly with the default settings.** Some map data and place searches rely on free public services. Traffic from multiple players can strain providers’ servers and bandwidth, exceed [usage limits](docs/third-party.md) and disrupt service for others.
 
+### fnOS (飞牛 NAS) package
+
+`fpk/` builds an installable package for the fnOS app center. The desktop icon opens the game in a new browser tab:
+
+```sh
+pnpm build
+python3 fpk/build-fpk.py    # writes fpk/dist/tailfin-<version>.fpk
+```
+
+The packaged server speaks self-signed HTTPS, because `navigator.gpu` only exists in a secure context (`https` or `localhost`) and a plain HTTP page stops at the “WebGPU required” screen. See [fpk/README.md](fpk/README.md).
+
 ## Destinations
 
 Pick one of **322 destinations**, change the light and weather, and photograph the view from seven camera angles. With the development server running, select a photo to fly over **Lofoten**, **Yellowstone** or **Manhattan**.

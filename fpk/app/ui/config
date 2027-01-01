@@ -1,0 +1,13 @@
+{
+  ".url": {
+    "tailfin.main": {
+      "title": "尾翼飞行",
+      "icon": "images/icon-{0}.png",
+      "type": "url",
+      "protocol": "https",
+      "port": "3878",
+      "url": "/",
+      "allUsers": true
+    }
+  }
+}

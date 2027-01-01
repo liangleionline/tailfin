@@ -29,6 +29,9 @@ logs
 npm-debug.log*
 pnpm-debug.log*
 
+# fnOS 打包：前端产物由 dist/ 同步进来，不重复入库
+fpk/app/www/
+
 # Blender source scenes & raw texture packs (keep studio/**/*.py build scripts tracked)
 studio/**/*.blend
 studio/**/*.blend[0-9]*

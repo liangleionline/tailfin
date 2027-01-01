@@ -1,0 +1,6 @@
+#!/bin/bash
+# 升级完成：刷新权限并重新拉起
+chmod -R a+rX "${TRIM_APPDEST}" 2>/dev/null
+chmod +x "${TRIM_APPDEST}/cmd/"* 2>/dev/null
+"/var/apps/${TRIM_APPNAME}/cmd/main" start 2>/dev/null
+exit 0

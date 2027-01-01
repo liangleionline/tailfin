@@ -1,0 +1,5 @@
+#!/bin/bash
+# 安装完成：再校验一次权限，服务由系统随后拉起
+chmod -R a+rX "${TRIM_APPDEST}" 2>/dev/null
+chmod +x "${TRIM_APPDEST}/cmd/"* 2>/dev/null
+exit 0

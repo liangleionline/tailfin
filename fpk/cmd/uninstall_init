@@ -1,0 +1,4 @@
+#!/bin/bash
+# 卸载前：停止服务
+"/var/apps/${TRIM_APPNAME}/cmd/main" stop 2>/dev/null
+exit 0

@@ -65,6 +65,17 @@ pnpm dev
 
 > **请勿直接使用默认配置对外提供服务。** 部分地图数据和地名搜索依赖免费的公共服务。多人同时访问会增加服务提供商的带宽消耗和服务器负载，还可能超出[使用限额](docs/third-party.md)，影响其他用户。
 
+### 飞牛 fnOS 应用（.fpk）
+
+`fpk/` 目录把网页产物打成飞牛 NAS 的安装包，装好后从桌面图标点开，在新标签页里飞：
+
+```sh
+pnpm build
+python3 fpk/build-fpk.py    # 产出 fpk/dist/tailfin-<version>.fpk
+```
+
+服务默认用自签名 HTTPS（新标签页打开，首次需放行一次证书），因为 `navigator.gpu` 只在 HTTPS 或 localhost 下可用，纯 HTTP 打开会停在「需要 WebGPU」的提示页。细节见 [fpk/README.md](fpk/README.md)。
+
 ## 目的地
 
 从 **322 个目的地**中选一处，调整光线与天气，切换七个机位拍照。启动本地开发服务后，点击照片即可飞往**罗弗敦群岛**、**黄石公园**或**曼哈顿**。

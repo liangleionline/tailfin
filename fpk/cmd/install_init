@@ -1,0 +1,5 @@
+#!/bin/bash
+# 安装前：补齐目录的可读可执行权限
+chmod -R a+rX "${TRIM_APPDEST}" 2>/dev/null
+chmod +x "${TRIM_APPDEST}/cmd/"* 2>/dev/null
+exit 0

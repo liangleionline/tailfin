@@ -1,0 +1,124 @@
+#!/bin/bash
+# 尾翼飞行 · 启停与状态检查（fnOS FPK 生命周期脚本）
+
+PORT="${TRIM_SERVICE_PORT:-3878}"
+APP="${TRIM_APPDEST}"
+LOG_FILE="${TRIM_PKGVAR}/app.log"
+PID_FILE="${TRIM_PKGVAR}/app.pid"
+CERT_DIR="${TRIM_PKGVAR}/cert"
+
+find_python() {
+    if command -v python3 >/dev/null 2>&1; then
+        command -v python3
+        return 0
+    fi
+    if command -v python >/dev/null 2>&1; then
+        command -v python
+        return 0
+    fi
+    return 1
+}
+
+alive_pid() {
+    if [ -f "${PID_FILE}" ]; then
+        pid="$(tr -d '[:space:]' < "${PID_FILE}" 2>/dev/null)"
+        if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null; then
+            echo "${pid}"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+wait_ready() {
+    local i=0
+    if ! command -v curl >/dev/null 2>&1; then
+        sleep 1
+        return 0
+    fi
+    while [ $i -lt 30 ]; do
+        if curl -sk -o /dev/null -m 2 "https://127.0.0.1:${PORT}/"; then
+            return 0
+        fi
+        if curl -s -o /dev/null -m 2 "http://127.0.0.1:${PORT}/"; then
+            return 0
+        fi
+        sleep 0.5
+        i=$((i + 1))
+    done
+    return 1
+}
+
+start_app() {
+    if alive_pid >/dev/null 2>&1; then
+        return 0
+    fi
+
+    PY="$(find_python)"
+    if [ -z "${PY}" ]; then
+        echo "系统里没有 python3，尾翼飞行无法启动。" > "${TRIM_TEMP_LOGFILE}"
+        return 1
+    fi
+
+    if [ ! -f "${APP}/www/index.html" ]; then
+        echo "应用文件不完整，缺少 ${APP}/www/index.html。" > "${TRIM_TEMP_LOGFILE}"
+        return 1
+    fi
+
+    mkdir -p "${CERT_DIR}"
+
+    echo "$(date '+%Y-%m-%d %H:%M:%S') start on port ${PORT} (${PY})" >> "${LOG_FILE}"
+    nohup "${PY}" "${APP}/server/server.py" "${PORT}" "${CERT_DIR}" >> "${LOG_FILE}" 2>&1 &
+    echo $! > "${PID_FILE}"
+
+    if wait_ready; then
+        return 0
+    fi
+
+    if alive_pid >/dev/null 2>&1; then
+        return 0
+    fi
+
+    echo "尾翼飞行启动失败，请看日志：${LOG_FILE}" > "${TRIM_TEMP_LOGFILE}"
+    return 1
+}
+
+stop_app() {
+    local pid
+    if [ ! -r "${PID_FILE}" ]; then
+        return 0
+    fi
+
+    pid="$(tr -d '[:space:]' < "${PID_FILE}" 2>/dev/null)"
+    if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null; then
+        kill -TERM "${pid}" 2>/dev/null
+        local count=0
+        while kill -0 "${pid}" 2>/dev/null && [ $count -lt 10 ]; do
+            sleep 1
+            count=$((count + 1))
+        done
+        if kill -0 "${pid}" 2>/dev/null; then
+            kill -KILL "${pid}" 2>/dev/null
+        fi
+    fi
+    rm -f "${PID_FILE}"
+    return 0
+}
+
+case $1 in
+start)
+    start_app
+    ;;
+stop)
+    stop_app
+    ;;
+status)
+    if alive_pid >/dev/null 2>&1; then
+        exit 0
+    fi
+    exit 3
+    ;;
+*)
+    exit 1
+    ;;
+esac
