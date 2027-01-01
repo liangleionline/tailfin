@@ -15,6 +15,8 @@ Tailfin 会直接停在「需要 WebGPU」的提示页。所以这里默认起 T
 明文反代端口可用环境变量 TAILFIN_HTTP_PORT 指定，设 0 关闭。
 """
 
+import hashlib
+import json
 import os
 import shutil
 import socket
@@ -22,11 +24,30 @@ import ssl
 import subprocess
 import sys
 import threading
+import urllib.error
+import urllib.parse
+import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', 'www'))
 DEFAULT_PORT = 3878
+USER_AGENT = 'Tailfin-fnOS/0.3 (+https://github.com/liangleionline/tailfin)'
+TILE_MAX_BYTES = 8 * 1024 * 1024
+UPSTREAM_TIMEOUT = 20
+
+PROVIDERS = {
+    'dem': 'https://s3.amazonaws.com/elevation-tiles-prod/',
+    'dem-alt': 'https://elevation-tiles-prod.s3.amazonaws.com/',
+    'imagery': 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/',
+    'imagery-alt': (
+        'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/GoogleMapsCompatible/'
+    ),
+    'night': (
+        'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Night_Lights/default/'
+        '2016-01-01/GoogleMapsCompatible_Level8/'
+    ),
+}
 
 MIME = {
     '.html': 'text/html; charset=utf-8',
@@ -63,6 +84,127 @@ MIME = {
 }
 
 
+def env_int(name, default, low, high):
+    raw = ''.join(ch for ch in os.environ.get(name, '') if ch.isdigit())
+    value = int(raw) if raw else default
+    return max(low, min(high, value))
+
+
+TILE_SOURCE = (os.environ.get('TAILFIN_TILE_SOURCE') or 'auto').strip().lower()
+if TILE_SOURCE not in ('auto', 'direct', 'proxy'):
+    TILE_SOURCE = 'auto'
+TILE_CACHE_MB = env_int('TAILFIN_TILE_CACHE_MB', 2048, 64, 20000)
+CACHE_MAX_BYTES = TILE_CACHE_MB * 1024 * 1024
+CACHE_DIR = os.environ.get('TAILFIN_CACHE_DIR') or os.path.join(HERE, 'cache')
+
+LOCKS = {}
+LOCKS_GUARD = threading.Lock()
+TRIM_GUARD = threading.Lock()
+
+
+def cache_paths(digest):
+    bucket = os.path.join(CACHE_DIR, digest[:2])
+    return os.path.join(bucket, digest + '.bin'), os.path.join(bucket, digest + '.json')
+
+
+def cache_lock(digest):
+    with LOCKS_GUARD:
+        lock = LOCKS.get(digest)
+        if lock is None:
+            lock = threading.Lock()
+            LOCKS[digest] = lock
+        return lock
+
+
+def read_cache(digest):
+    data_path, meta_path = cache_paths(digest)
+    try:
+        with open(data_path, 'rb') as handle:
+            body = handle.read()
+        with open(meta_path, 'r', encoding='utf-8') as handle:
+            ctype = json.load(handle).get('ctype') or 'application/octet-stream'
+    except (OSError, ValueError, AttributeError):
+        return None, None
+    try:
+        os.utime(data_path)
+    except OSError:
+        pass
+    return body, ctype
+
+
+def trim_cache():
+    if not TRIM_GUARD.acquire(blocking=False):
+        return
+    try:
+        entries = []
+        total = 0
+        for root, _, names in os.walk(CACHE_DIR):
+            for name in names:
+                if not name.endswith('.bin'):
+                    continue
+                path = os.path.join(root, name)
+                try:
+                    stat = os.stat(path)
+                except OSError:
+                    continue
+                entries.append((stat.st_mtime, stat.st_size, path))
+                total += stat.st_size
+        if total <= CACHE_MAX_BYTES:
+            return
+        entries.sort()
+        for _, size, path in entries:
+            if total <= CACHE_MAX_BYTES * 9 // 10:
+                break
+            try:
+                os.remove(path)
+                os.remove(path[:-4] + '.json')
+            except OSError:
+                continue
+            total -= size
+    finally:
+        TRIM_GUARD.release()
+
+
+def write_cache(digest, body, ctype):
+    data_path, meta_path = cache_paths(digest)
+    try:
+        os.makedirs(os.path.dirname(data_path), exist_ok=True)
+        data_tmp = data_path + '.tmp'
+        with open(data_tmp, 'wb') as handle:
+            handle.write(body)
+        os.replace(data_tmp, data_path)
+        meta_tmp = meta_path + '.tmp'
+        with open(meta_tmp, 'w', encoding='utf-8') as handle:
+            json.dump({'ctype': ctype}, handle)
+        os.replace(meta_tmp, meta_path)
+    except OSError:
+        return
+    trim_cache()
+
+
+def fetch_upstream(url):
+    request = urllib.request.Request(
+        url,
+        headers={
+            'User-Agent': USER_AGENT,
+            'Accept': 'image/png,image/jpeg,image/webp,*/*',
+            'Accept-Language': 'en-US,en;q=0.8',
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=UPSTREAM_TIMEOUT) as response:
+            status = response.status
+            ctype = response.headers.get('Content-Type') or 'application/octet-stream'
+            body = response.read(TILE_MAX_BYTES + 1)
+    except urllib.error.HTTPError as error:
+        return error.code, 'text/plain; charset=utf-8', b''
+    except (urllib.error.URLError, OSError, ValueError):
+        return 0, 'text/plain; charset=utf-8', b''
+    if len(body) > TILE_MAX_BYTES:
+        return 0, 'text/plain; charset=utf-8', b''
+    return status, ctype, body
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=ROOT, **kwargs)
@@ -82,11 +224,12 @@ class Handler(SimpleHTTPRequestHandler):
         return target
 
     def end_headers(self):
-        name = self.path.split('?', 1)[0]
-        if name.endswith(('.html', '/')) or name == '':
-            self.send_header('Cache-Control', 'no-cache')
-        else:
-            self.send_header('Cache-Control', 'public, max-age=604800')
+        if not getattr(self, 'own_cache_headers', False):
+            name = self.path.split('?', 1)[0]
+            if name.endswith(('.html', '/')) or name == '':
+                self.send_header('Cache-Control', 'no-cache')
+            else:
+                self.send_header('Cache-Control', 'public, max-age=604800')
         self.send_header('Accept-Ranges', 'bytes')
         self.send_header('X-Content-Type-Options', 'nosniff')
         super().end_headers()
@@ -95,11 +238,109 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        name = self.path.split('?', 1)[0]
+        if name == '/app-config.json':
+            self.send_config()
+            return
+        if name.startswith('/tiles/'):
+            self.send_tile()
+            return
         header = self.headers.get('Range')
+        if not (header and header.strip().lower().startswith('bytes=')):
+            target = self.translate_path(self.path)
+            if os.path.basename(target) == 'index.html':
+                self.send_index(target)
+                return
         if header and header.strip().lower().startswith('bytes='):
             if self.send_range(header):
                 return
         super().do_GET()
+
+    def send_config(self):
+        body = json.dumps(
+            {
+                'tileSource': TILE_SOURCE,
+                'tileCacheMB': TILE_CACHE_MB,
+                'relayPath': '/tiles/',
+                'providers': sorted(PROVIDERS),
+            },
+            ensure_ascii=False,
+        ).encode('utf-8')
+        self.own_cache_headers = True
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(body)
+
+    def send_index(self, target):
+        try:
+            with open(target, 'rb') as handle:
+                html = handle.read()
+        except OSError:
+            self.send_error(404)
+            return
+        tag = (
+            '<script>window.__TAILFIN_TILE_SOURCE__=%s;</script>' % json.dumps(TILE_SOURCE)
+        ).encode('utf-8')
+        marker = b'</head>'
+        html = html.replace(marker, tag + marker, 1) if marker in html else tag + html
+        self.own_cache_headers = True
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(html)))
+        self.send_header('Cache-Control', 'no-cache')
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(html)
+
+    def send_tile(self):
+        parts = urllib.parse.urlsplit(self.path)
+        segments = [urllib.parse.unquote(part) for part in parts.path.split('/') if part]
+        if len(segments) < 3 or segments[0] != 'tiles':
+            self.send_error(404)
+            return
+        base = PROVIDERS.get(segments[1])
+        if base is None:
+            self.send_error(404)
+            return
+        rest = '/'.join(segments[2:])
+        if '..' in rest or '\\' in rest or len(rest) > 512 or len(parts.query) > 256:
+            self.send_error(400)
+            return
+        upstream = base + rest
+        if parts.query:
+            upstream += '?' + parts.query
+        digest = hashlib.sha1(upstream.encode('utf-8')).hexdigest()
+        hit = True
+        with cache_lock(digest):
+            body, ctype = read_cache(digest)
+            if body is None:
+                hit = False
+                status, ctype, body = fetch_upstream(upstream)
+                if status == 0:
+                    self.send_error(502, 'upstream tile fetch failed')
+                    return
+                if status != 200 or not body:
+                    self.own_cache_headers = True
+                    self.send_response(status)
+                    self.send_header('Content-Type', ctype)
+                    self.send_header('Content-Length', '0')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.end_headers()
+                    return
+                write_cache(digest, body, ctype)
+        self.own_cache_headers = True
+        self.send_response(200)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'public, max-age=604800')
+        self.send_header('X-Tailfin-Cache', 'hit' if hit else 'miss')
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(body)
 
     def send_range(self, header):
         target = self.translate_path(self.path)
@@ -247,6 +488,11 @@ def serve(port, cert_dir, http_only, proxy_port=None):
         else:
             print('no certificate, falling back to plain HTTP', file=sys.stderr)
     print('Tailfin serving %s on %s://0.0.0.0:%d' % (ROOT, scheme, port), flush=True)
+    print(
+        'Tailfin tile source %s, relay /tiles/, cache %s (%d MB)'
+        % (TILE_SOURCE, CACHE_DIR, TILE_CACHE_MB),
+        flush=True,
+    )
 
     extra = port + 1 if proxy_port is None else proxy_port
     if extra and extra != port:

@@ -20,6 +20,7 @@ export const storageCatalog = {
     recent: setting('recent'),
     rider: (id: AircraftId) => ['tailfin:rider:v1:' + id] as const,
     finish: (id: AircraftId) => ['tailfin:finish:v1:' + id] as const,
+    tileSource: ['tailfin:tile-source:v1'],
   },
   recentLimit: 24,
   album: {

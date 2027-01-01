@@ -3,7 +3,11 @@
 
 PORT="${TRIM_SERVICE_PORT:-3878}"
 PROXY_PORT="${TAILFIN_HTTP_PORT:-$((PORT + 1))}"
+CACHE_DIR="${TRIM_PKGVAR}/tiles-cache"
 export TAILFIN_HTTP_PORT="${PROXY_PORT}"
+export TAILFIN_TILE_SOURCE="${wizard_tile_source:-auto}"
+export TAILFIN_TILE_CACHE_MB="${wizard_tile_cache_mb:-2048}"
+export TAILFIN_CACHE_DIR="${CACHE_DIR}"
 APP="${TRIM_APPDEST}"
 LOG_FILE="${TRIM_PKGVAR}/app.log"
 PID_FILE="${TRIM_PKGVAR}/app.pid"
@@ -67,9 +71,9 @@ start_app() {
         return 1
     fi
 
-    mkdir -p "${CERT_DIR}"
+    mkdir -p "${CERT_DIR}" "${CACHE_DIR}"
 
-    echo "$(date '+%Y-%m-%d %H:%M:%S') start on port ${PORT} https / ${PROXY_PORT} http (${PY})" >> "${LOG_FILE}"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') start on port ${PORT} https / ${PROXY_PORT} http, tiles ${TAILFIN_TILE_SOURCE} (${PY})" >> "${LOG_FILE}"
     nohup "${PY}" "${APP}/server/server.py" "${PORT}" "${CERT_DIR}" >> "${LOG_FILE}" 2>&1 &
     echo $! > "${PID_FILE}"
 
