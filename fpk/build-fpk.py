@@ -2,7 +2,7 @@
 """把 Tailfin 的前端产物打成飞牛 fnOS 可安装的 .fpk。
 
 产物结构对照真实 fpk（tar.gz）：
-  app.tgz + cmd/* + config/privilege + config/resource + ICON.PNG + ICON_256.PNG + manifest
+  app.tgz + cmd/* + wizard/* + config/privilege + config/resource + ICON.PNG + ICON_256.PNG + manifest
 其中 app.tgz 又是 tar.gz，解包后即 ${TRIM_APPDEST}（app 目录下的内容）。
 manifest 的 checksum 是 app.tgz 的 MD5，缺了它安装时会报「解压 app.tgz 失败」。
 
@@ -114,6 +114,15 @@ def build_outer(app_tgz, manifest_lines, checksum):
                 with open(path, 'rb') as handle:
                     data = handle.read().replace(b'\r\n', b'\n')
                 add_bytes(tar, 'cmd/' + name, data, 0o755)
+        wizard_dir = os.path.join(FPK_DIR, 'wizard')
+        if os.path.isdir(wizard_dir):
+            add_dir(tar, 'wizard')
+            for name in sorted(os.listdir(wizard_dir)):
+                path = os.path.join(wizard_dir, name)
+                if os.path.isfile(path):
+                    with open(path, 'rb') as handle:
+                        data = handle.read().replace(b'\r\n', b'\n')
+                    add_bytes(tar, 'wizard/' + name, data, 0o644)
         add_dir(tar, 'config')
         for name in ('privilege', 'resource'):
             with open(os.path.join(FPK_DIR, 'config', name), 'rb') as handle:
