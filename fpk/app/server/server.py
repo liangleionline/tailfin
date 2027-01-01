@@ -8,7 +8,11 @@ Tailfin 会直接停在「需要 WebGPU」的提示页。所以这里默认起 T
 2. 没有 openssl 或生成失败时，退回包里自带的证书；
 3. 两者都没有才降级成 HTTP（此时页面会提示改用 HTTPS 打开）。
 
+同时在「端口 + 1」上再起一个明文 HTTP 监听，专门给 Lucky 这类反向代理当上游用：
+反代自己带正规证书，上游走 http 就够，不用去关证书校验。
+
 用法：python3 server.py <端口> [证书目录] [--http]
+明文反代端口可用环境变量 TAILFIN_HTTP_PORT 指定，设 0 关闭。
 """
 
 import os
@@ -17,6 +21,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -208,14 +213,29 @@ def ensure_cert(cert_dir):
     return cert, key
 
 
-def serve(port, cert_dir, http_only):
+def make_server(port):
+    ThreadingHTTPServer.allow_reuse_address = True
+    server = ThreadingHTTPServer(('0.0.0.0', port), Handler)
+    server.daemon_threads = True
+    return server
+
+
+def start_plain(port):
+    try:
+        server = make_server(port)
+    except OSError as error:
+        print('plain HTTP port %d unavailable: %s' % (port, error), file=sys.stderr, flush=True)
+        return
+    print('Tailfin serving %s on http://0.0.0.0:%d (reverse proxy)' % (ROOT, port), flush=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def serve(port, cert_dir, http_only, proxy_port=None):
     if not os.path.isfile(os.path.join(ROOT, 'index.html')):
         print('index.html not found in %s' % ROOT, file=sys.stderr)
         return 2
 
-    ThreadingHTTPServer.allow_reuse_address = True
-    httpd = ThreadingHTTPServer(('0.0.0.0', port), Handler)
-    httpd.daemon_threads = True
+    httpd = make_server(port)
     scheme = 'http'
     if not http_only:
         cert, key = ensure_cert(cert_dir)
@@ -227,6 +247,11 @@ def serve(port, cert_dir, http_only):
         else:
             print('no certificate, falling back to plain HTTP', file=sys.stderr)
     print('Tailfin serving %s on %s://0.0.0.0:%d' % (ROOT, scheme, port), flush=True)
+
+    extra = port + 1 if proxy_port is None else proxy_port
+    if extra and extra != port:
+        start_plain(extra)
+
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
@@ -243,7 +268,9 @@ def main(argv):
             port = int(arg)
         elif not arg.startswith('--'):
             cert_dir = arg
-    return serve(port, cert_dir, http_only)
+    proxy_port = os.environ.get('TAILFIN_HTTP_PORT')
+    proxy_port = int(proxy_port) if proxy_port and proxy_port.isdigit() else None
+    return serve(port, cert_dir, http_only, proxy_port)
 
 
 if __name__ == '__main__':

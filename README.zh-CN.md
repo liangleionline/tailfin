@@ -74,7 +74,7 @@ pnpm build
 python3 fpk/build-fpk.py    # 产出 fpk/dist/tailfin-<version>.fpk
 ```
 
-服务默认用自签名 HTTPS（新标签页打开，首次需放行一次证书），因为 `navigator.gpu` 只在 HTTPS 或 localhost 下可用，纯 HTTP 打开会停在「需要 WebGPU」的提示页。细节见 [fpk/README.md](fpk/README.md)。
+服务同时监听两个端口：3878 是自签名 HTTPS（桌面图标、局域网直连用），3879 是明文 HTTP，专给 Lucky 这类反向代理当上游，反代不必关证书校验、也不会再出现 502。之所以要 HTTPS，是因为 `navigator.gpu` 只在 HTTPS 或 localhost 下存在，纯 HTTP 打开会停在「需要 WebGPU」的提示页。细节见 [fpk/README.md](fpk/README.md)。
 
 ## 目的地
 
@@ -134,3 +134,4 @@ python3 fpk/build-fpk.py    # 产出 fpk/dist/tailfin-<version>.fpk
 地图数据来自 OpenFreeMap、© OpenMapTiles 和 [©&nbsp;OpenStreetMap&nbsp;贡献者](https://www.openstreetmap.org/copyright)。卫星影像 © Esri 及其数据提供方、EOX。地形来自 Terrain Tiles on AWS，夜间灯光来自 NASA GIBS。详见[数据、音频来源及第三方条款](docs/third-party.md)。
 
 仅供娱乐。地形、天气和仪表读数均为模拟结果，请勿用于真实导航或飞行训练。
+

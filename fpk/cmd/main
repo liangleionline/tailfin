@@ -2,6 +2,8 @@
 # 尾翼飞行 · 启停与状态检查（fnOS FPK 生命周期脚本）
 
 PORT="${TRIM_SERVICE_PORT:-3878}"
+PROXY_PORT="${TAILFIN_HTTP_PORT:-$((PORT + 1))}"
+export TAILFIN_HTTP_PORT="${PROXY_PORT}"
 APP="${TRIM_APPDEST}"
 LOG_FILE="${TRIM_PKGVAR}/app.log"
 PID_FILE="${TRIM_PKGVAR}/app.pid"
@@ -67,7 +69,7 @@ start_app() {
 
     mkdir -p "${CERT_DIR}"
 
-    echo "$(date '+%Y-%m-%d %H:%M:%S') start on port ${PORT} (${PY})" >> "${LOG_FILE}"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') start on port ${PORT} https / ${PROXY_PORT} http (${PY})" >> "${LOG_FILE}"
     nohup "${PY}" "${APP}/server/server.py" "${PORT}" "${CERT_DIR}" >> "${LOG_FILE}" 2>&1 &
     echo $! > "${PID_FILE}"
 

@@ -1,5 +1,5 @@
 appname               = tailfin
-version               = 0.2.0
+version               = 0.2.1
 display_name          = 尾翼飞行
 desc                  = Tailfin 环球飞行模拟器（自用复刻版）。Three.js + WebGPU 渲染，从阿尔卑斯上空的天环、翼装跳伞、曼哈顿上空的 A350 到 380 公里轨道上的 Moonwake，全部在浏览器里实时渲染。点击桌面图标会在新标签页打开，需要浏览器支持 WebGPU。
 platform              = all
@@ -14,4 +14,4 @@ desktop_applaunchname = tailfin.main
 ctl_stop              = true
 install_type         = 
 disable_authorization_path = true
-changelog             = 首发：静态站点直出，桌面图标以新标签页打开；自带 HTTPS（首次启动按本机 IP 生成自签名证书），浏览器放行一次后 WebGPU 可用，页面满帧。
+changelog             = 0.2.1：新增 3879 明文 HTTP 监听，专门给 Lucky 等反向代理当上游，反代不必再关证书校验（之前上游选 http 会 502）；3878 仍为自签名 HTTPS，桌面图标照旧新标签页打开。
